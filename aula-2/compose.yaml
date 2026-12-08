@@ -1,0 +1,36 @@
+name: loja
+services:
+  app:
+    build: ./app
+    ports: ["8000:8000", "9464:9464"]
+    environment:  # configuração do agente OpenTelemetry
+      OTEL_SERVICE_NAME: loja-api
+      OTEL_SEMCONV_STABILITY_OPT_IN: http
+      OTEL_METRICS_EXPORTER: prometheus
+      OTEL_EXPORTER_PROMETHEUS_HOST: 0.0.0.0
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://tempo:4318/v1/traces
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://loki:3100/otlp/v1/logs
+    depends_on: [loki, tempo]
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    ports: ["9090:9090"]
+    volumes: ["./prometheus:/etc/prometheus:ro"]
+  loki:
+    image: grafana/loki:3.7.11
+  tempo:
+    image: grafana/tempo:3.1.1
+    command: -config.file=/etc/tempo/tempo.yaml
+    volumes: ["./tempo:/etc/tempo:ro"]
+  grafana:
+    image: grafana/grafana:13.1.10
+    ports: ["3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus, loki, tempo]
