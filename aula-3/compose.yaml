@@ -1,0 +1,54 @@
+name: loja
+services:
+  app:
+    build: ./app
+    ports: ["8000:8000", "9464:9464"]
+    environment:                     # configuração do agente OpenTelemetry
+      OTEL_SERVICE_NAME: loja-api
+      OTEL_SEMCONV_STABILITY_OPT_IN: http
+      OTEL_METRICS_EXPORTER: prometheus
+      OTEL_EXPORTER_PROMETHEUS_HOST: 0.0.0.0
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://tempo:4318/v1/traces
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://loki:3100/otlp/v1/logs
+    depends_on: [loki, tempo]
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    ports: ["9090:9090"]
+    volumes: ["./prometheus:/etc/prometheus:ro"]
+  loki:
+    image: grafana/loki:3.7.11
+  tempo:
+    image: grafana/tempo:3.1.1
+    command: -config.file=/etc/tempo/tempo.yaml
+    volumes: ["./tempo:/etc/tempo:ro"]
+  grafana:
+    image: grafana/grafana:13.1.10
+    ports: ["3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      # links do Slack abrem o Grafana do seu codespace
+      GF_SERVER_ROOT_URL: https://${CODESPACE_NAME:-local}-3000.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}
+      ALUNO: ${GITHUB_USER:-aluno}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:?crie o arquivo .env com o webhook do Slack}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus, loki, tempo]
+  mcp-grafana:                       # a ponte entre o Copilot e o Grafana
+    image: grafana/mcp-grafana:2.5.0
+    entrypoint: ["/app/mcp-grafana"]
+    command:
+      - --transport=streamable-http
+      - --address=0.0.0.0:8090
+      - --allowed-hosts=localhost:8090,127.0.0.1:8090
+      - --disable-write              # somente leitura
+      - --enabled-tools=datasource,prometheus,loki,tempo,alerting,search,dashboard
+    ports: ["127.0.0.1:8090:8090"]   # só de dentro do codespace
+    environment:
+      GRAFANA_URL: http://grafana:3000
+      GRAFANA_USAGE_STATS: disabled
+    depends_on: [grafana]

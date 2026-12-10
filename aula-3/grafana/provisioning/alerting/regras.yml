@@ -1,0 +1,92 @@
+# Avisa pelo sintoma que o cliente sente, com os limites do dashboard
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: golden-signals
+    folder: Observability
+    interval: 10s                    # avalia a cada 10 segundos
+    rules:
+      - uid: erros-5xx
+        title: Taxa de erros alta
+        condition: LIMITE
+        for: 30s                     # precisa durar 30 s para disparar
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          servico: loja-api
+        annotations:
+          summary: Mais de 5% das requisições da Loja estão falhando com 5xx.
+        data:
+          - refId: CONSULTA
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 300, to: 0}
+            model:
+              refId: CONSULTA
+              instant: true
+              expr: >-
+                (sum(rate(http_server_request_duration_seconds_count{job="loja-api",http_response_status_code=~"5.."}[1m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{job="loja-api"}[1m]))
+          - refId: LIMITE
+            datasourceUid: __expr__
+            model:
+              refId: LIMITE
+              type: threshold
+              expression: CONSULTA
+              conditions:
+                - evaluator: {type: gt, params: [0.05]}
+      - uid: latencia-checkout
+        title: Checkout lento
+        condition: LIMITE
+        for: 30s                     # precisa durar 30 s para disparar
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          servico: loja-api
+        annotations:
+          summary: O p95 do checkout passou de 1,5 segundo.
+        data:
+          - refId: CONSULTA
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 300, to: 0}
+            model:
+              refId: CONSULTA
+              instant: true
+              expr: >-
+                histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job="loja-api",http_route="/checkout"}[1m])))
+          - refId: LIMITE
+            datasourceUid: __expr__
+            model:
+              refId: LIMITE
+              type: threshold
+              expression: CONSULTA
+              conditions:
+                - evaluator: {type: gt, params: [1.5]}
+      - uid: cpu-saturada
+        title: CPU saturada
+        condition: LIMITE
+        for: 30s                     # precisa durar 30 s para disparar
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          servico: loja-api
+        annotations:
+          summary: A API usa mais de 80% de um núcleo de CPU.
+        data:
+          - refId: CONSULTA
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 300, to: 0}
+            model:
+              refId: CONSULTA
+              instant: true
+              expr: >-
+                rate(process_cpu_seconds_total{job="loja-api"}[1m])
+          - refId: LIMITE
+            datasourceUid: __expr__
+            model:
+              refId: LIMITE
+              type: threshold
+              expression: CONSULTA
+              conditions:
+                - evaluator: {type: gt, params: [0.8]}

@@ -1,0 +1,18 @@
+apiVersion: 1
+contactPoints:                       # para onde vai o aviso
+  - orgId: 1
+    name: slack
+    receivers:
+      - uid: slack
+        type: slack
+        settings:
+          url: $SLACK_WEBHOOK_URL    # vem do .env: nunca vai para o Git
+          title: '[$ALUNO] {{ if eq .Status "firing" }}🔴 DISPARADO{{ else }}🟢 RESOLVIDO{{ end }}: {{ .CommonLabels.alertname }}'
+          text: '{{ if eq .Status "firing" }}{{ range .Alerts }}{{ .Annotations.summary }} Severidade: {{ .Labels.severity }}.{{ end }}{{ else }}O sinal voltou ao normal.{{ end }}'
+policies:                            # como agrupar e repetir
+  - orgId: 1
+    receiver: slack
+    group_by: [alertname]
+    group_wait: 10s
+    group_interval: 30s
+    repeat_interval: 4h

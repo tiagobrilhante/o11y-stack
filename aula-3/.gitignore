@@ -1,0 +1,4 @@
+.env
+analise.md
+__pycache__/
+*.pyc
